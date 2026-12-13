@@ -142,11 +142,12 @@ function authPopupPlugin(): Plugin {
   };
 }
 
-// Bind the Vite dev server to localhost only (CVE-2026-140097 hardening).
-// Port 8080 is unchanged. Preview remains loopback-only on 8081.
+// Bind the Vite dev server to IPv4 loopback only (CVE-2026-140097 hardening).
+// Use 127.0.0.1 (not "localhost") so Node/Vite does not bind only [::1] while
+// startup.sh and smoke scripts probe http://127.0.0.1:8080.
 export default defineConfig(({ command, isPreview }) => ({
   server: {
-    host: "localhost",
+    host: "127.0.0.1",
     port: 8080,
     strictPort: true,
   },
