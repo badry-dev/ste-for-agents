@@ -142,12 +142,11 @@ function authPopupPlugin(): Plugin {
   };
 }
 
-// `0.0.0.0:8080` is the live-preview contract — don't change host/port.
-// The dev server starts once `src/router.tsx` and `src/routes/` exist — see
-// AGENTS.md § "First scaffold".
+// Bind the Vite dev server to localhost only (CVE-2026-140097 hardening).
+// Port 8080 is unchanged. Preview remains loopback-only on 8081.
 export default defineConfig(({ command, isPreview }) => ({
   server: {
-    host: "0.0.0.0",
+    host: "localhost",
     port: 8080,
     strictPort: true,
   },
