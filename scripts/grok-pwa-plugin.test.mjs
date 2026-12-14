@@ -27,7 +27,14 @@ const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // 8 template tests. Run every test from an empty directory with those env vars
 // cleared; tests that need workspace files pass an explicit `cwd`, and tests
 // that need env vars set and restore them.
-const WORKSPACE_ENV_KEYS = ["VITE_PROJECT_ID", "VITE_GROK_EXTENSIONS", "X_CREATOR", "X_CREATOR_ID"];
+const WORKSPACE_ENV_KEYS = [
+  "VITE_PROJECT_ID",
+  "VITE_GROK_EXTENSIONS",
+  "VITE_OG_SERVICE_URL",
+  "VITE_PUBLIC_HOSTNAME",
+  "X_CREATOR",
+  "X_CREATOR_ID",
+];
 const WORKSPACE_IDENTITY_FILES = [
   "src/lib/og/site.json",
   "public/og.jpg",
@@ -58,6 +65,18 @@ test("suite is isolated from the app's workspace identity", () => {
   }
   for (const key of WORKSPACE_ENV_KEYS) {
     assert.equal(process.env[key], undefined, `${key} leaks into grok-pwa tests: clear it in before()`);
+  }
+});
+
+test("every env var the grok-pwa helpers read is cleared for this suite", () => {
+  for (const rel of ["scripts/grok-pwa-shared.mjs", "scripts/grok-pwa-plugin.mjs"]) {
+    const source = readFileSync(join(TEMPLATE_ROOT, rel), "utf8");
+    for (const [, key] of source.matchAll(/process\.env\??\.([A-Z0-9_]+)/g)) {
+      assert.ok(
+        WORKSPACE_ENV_KEYS.includes(key),
+        `${rel} reads process.env.${key}: add "${key}" to WORKSPACE_ENV_KEYS in this test file`,
+      );
+    }
   }
 });
 
