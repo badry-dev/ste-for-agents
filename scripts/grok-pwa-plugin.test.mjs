@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import {
   appNameFromHost,
   createHeadInjector,
@@ -20,6 +20,46 @@ import {
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Hermetic by construction: the helpers default to process.cwd() (site.json,
+// public/og.*) and to process.env (VITE_PROJECT_ID, X_CREATOR, ...). Without
+// this, customizing the app's own share identity (src/lib/og/site.json) broke
+// 8 template tests. Run every test from an empty directory with those env vars
+// cleared; tests that need workspace files pass an explicit `cwd`, and tests
+// that need env vars set and restore them.
+const WORKSPACE_ENV_KEYS = ["VITE_PROJECT_ID", "VITE_GROK_EXTENSIONS", "X_CREATOR", "X_CREATOR_ID"];
+const WORKSPACE_IDENTITY_FILES = [
+  "src/lib/og/site.json",
+  "public/og.jpg",
+  "public/og.png",
+  "public/x-banner.jpg",
+];
+const ORIGINAL_CWD = process.cwd();
+const ORIGINAL_ENV = Object.fromEntries(WORKSPACE_ENV_KEYS.map((k) => [k, process.env[k]]));
+before(() => {
+  process.chdir(mkdtempSync(join(tmpdir(), "grok-pwa-hermetic-")));
+  for (const key of WORKSPACE_ENV_KEYS) delete process.env[key];
+});
+after(() => {
+  process.chdir(ORIGINAL_CWD);
+  for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+test("suite is isolated from the app's workspace identity", () => {
+  for (const rel of WORKSPACE_IDENTITY_FILES) {
+    assert.ok(
+      !existsSync(join(process.cwd(), rel)),
+      `${rel} is visible to grok-pwa tests: keep the before() hook that chdirs into an ` +
+        "empty temp dir, or pass an explicit `cwd` fixture",
+    );
+  }
+  for (const key of WORKSPACE_ENV_KEYS) {
+    assert.equal(process.env[key], undefined, `${key} leaks into grok-pwa tests: clear it in before()`);
+  }
+});
 
 test("injects before </head>", () => {
   const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
