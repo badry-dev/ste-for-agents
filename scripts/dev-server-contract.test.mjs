@@ -28,8 +28,13 @@ const FIX_HINT =
   "To harden Vite, bump the vite version instead of changing the bind (see PR #2).";
 
 /** Returns the body of the top-level `key: { ... }` object literal in vite.config.ts. */
+/** Drops block comments and whole-line `//` comments so commented-out props never match. */
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+
 function configBlock(source, key) {
-  const match = new RegExp(`\\n\\s*${key}:\\s*\\{([^}]*)\\}`).exec(source);
+  const match = new RegExp(`\\n\\s*${key}:\\s*\\{([^}]*)\\}`).exec(stripComments(source));
   assert.ok(match, `vite.config.ts has no \`${key}: { ... }\` block`);
   return match[1];
 }
@@ -46,13 +51,30 @@ function cliFlag(command, flag) {
   return match ? match[1] : undefined;
 }
 
+/** Semver precedence for X.Y.Z[-pre][+build]; a prerelease sorts below its release. */
 function compareSemver(a, b) {
-  const pa = a.split(/[.+-]/).slice(0, 3).map(Number);
-  const pb = b.split(/[.+-]/).slice(0, 3).map(Number);
+  const parse = (v) => {
+    const [core, pre = ""] = v.split("+")[0].split(/-(.*)/s);
+    return { nums: core.split(".").map(Number), pre };
+  };
+  const pa = parse(a);
+  const pb = parse(b);
   for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] - pb.nums[i];
   }
-  return 0;
+  if (pa.pre === pb.pre) return 0;
+  if (!pa.pre) return 1;
+  if (!pb.pre) return -1;
+  return pa.pre < pb.pre ? -1 : 1;
+}
+
+/**
+ * Lowest version a simple npm range admits, or null for forms this check does
+ * not model (`||`, hyphen ranges, wildcards, upper bounds, tags).
+ */
+function rangeFloor(range) {
+  const match = /^(\^|~|>=|=)?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(String(range).trim());
+  return match ? match[2] : null;
 }
 
 test("vite.config.ts dev server binds 0.0.0.0:8080 with strictPort", () => {
@@ -129,9 +151,13 @@ test(`locked Vite is at least ${VITE_MIN_PATCHED} (CVE-2026-140097)`, () => {
     `package-lock.json resolves vite ${locked}; CVE-2026-140097 needs >= ${VITE_MIN_PATCHED}. Run \`npm install vite@^${VITE_MIN_PATCHED}\`.`,
   );
   const range = JSON.parse(read("package.json")).dependencies.vite;
-  const floor = /(\d+\.\d+\.\d+)/.exec(range)?.[1];
+  const floor = rangeFloor(range);
   assert.ok(
-    floor && compareSemver(floor, VITE_MIN_PATCHED) >= 0,
+    floor,
+    `package.json vite range "${range}" is not a single ^/~/>=/exact version; use "^${VITE_MIN_PATCHED}".`,
+  );
+  assert.ok(
+    compareSemver(floor, VITE_MIN_PATCHED) >= 0,
     `package.json vite range "${range}" allows versions below ${VITE_MIN_PATCHED}; use "^${VITE_MIN_PATCHED}".`,
   );
 });
