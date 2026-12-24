@@ -17,6 +17,11 @@ export default tseslint.config(
       "src/routeTree.gen.ts",
     ],
   },
+  {
+    // A suppression that no longer suppresses anything is drift: fail lint so
+    // it gets deleted instead of piling up (see `npm run lint` in CI).
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
