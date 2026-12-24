@@ -145,6 +145,7 @@ function authPopupPlugin(): Plugin {
 // `0.0.0.0:8080` is the App Builder live-preview contract (AGENTS.md) — the
 // preview proxy only discovers an all-interfaces listener. CVE-2026-140097 is
 // mitigated by the Vite 8.3.8 bump; preview stays loopback-only on 8081.
+// Enforced by scripts/dev-server-contract.test.mjs (runs in `npm test` and CI).
 export default defineConfig(({ command, isPreview }) => ({
   server: {
     host: "0.0.0.0",
